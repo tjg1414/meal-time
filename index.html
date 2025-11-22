@@ -113,7 +113,7 @@ function buildShoppingList(mealPlan) {
 function displayResults(mealPlan, shoppingList){
     const mealDiv = document.getElementById("meal-plan");
     const shopDiv = document.getElementById("shopping-list");
-    mealDiv.innerHTML = mealPlan.map((m,i)=>`<p><strong>Day ${i+1}:</strong> ${m.mealName}</p>`).join("");
+    mealDiv.innerHTML = mealPlan.map((m,i)=>`<p><strong>Meal ${i+1}:</strong> ${m.mealName}</p>`).join("");
     shopDiv.innerHTML = shoppingList.map(i=>`<li>${i}</li>`).join("");
 }
 
