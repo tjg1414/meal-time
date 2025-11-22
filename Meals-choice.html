@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Meal Planner</title>
+<style>
+    body { font-family: Arial, Helvetica, sans-serif; margin:0; padding:0; background:#f4f4f7; color:#333; }
+    header { background:#4b79a1; color:white; text-align:center; padding:30px 20px; }
+    header h1 { margin:0; font-size:2rem; }
+    main { max-width:800px; margin:30px auto; padding:20px; }
+    button { padding:12px 22px; font-size:1rem; cursor:pointer; border:none; background:#4b79a1; color:white; border-radius:6px; margin-right:10px; transition:.2s; }
+    button:hover { background:#35516a; }
+    .output-container { display:flex; flex-direction:column; gap:30px; margin-top:20px; }
+    .output-box { background:white; padding:20px; border-radius:8px; box-shadow:0 3px 8px rgba(0,0,0,.1); }
+    .output-box h2 { margin-top:0; border-bottom:2px solid #ddd; padding-bottom:8px; }
+    #meal-plan p { font-size:1.1rem; background:#eef2f7; padding:8px 12px; border-radius:6px; margin-bottom:10px; }
+    #shopping-list { padding-left:20px; }
+    #shopping-list li { margin-bottom:8px; font-size:1.1rem; }
+    .meal-checkbox { margin-bottom:5px; display:block; }
+    @media(max-width:600px){ main{margin:10px;} button{margin-bottom:10px;} }
+</style>
+</head>
+<body>
+
+<header>
+    <h1>Meal Planner</h1>
+    <p>Generate 3 meals randomly or select your own meals to generate a shopping list.</p>
+</header>
+
+<main>
+    <section class="controls">
+        <button id="generate-random">Generate 3 Random Meals</button>
+        <button id="generate-selected">Generate from Selected Meals</button>
+    </section>
+
+    <section class="output-container">
+        <div class="output-box">
+            <h2>Select Meals</h2>
+            <div id="meal-checkboxes">Loading meals...</div>
+        </div>
+
+        <div class="output-box">
+            <h2>Meal Plan</h2>
+            <div id="meal-plan"></div>
+        </div>
+
+        <div class="output-box">
+            <h2>Shopping List</h2>
+            <ul id="shopping-list"></ul>
+        </div>
+    </section>
+</main>
+
+<script>
+// ================= CONFIG =================
+const API_KEY = "AIzaSyCNE1_hdw-W8H3uJZr9Z3nR7BAblEfuDHg";
+const SHEET_ID = "1OnToUxxFWiejft-metEJrYPr8CsH8wNuepOtROb4dhU";
+const SHEET_NAME = "Sheet1";
+
+// ================ FUNCTIONS ================
+
+// Fetch meals from Google Sheets
+async function loadMeals() {
+    const url = `https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/${SHEET_NAME}?key=${API_KEY}`;
+    try {
+        const res = await fetch(url);
+        const data = await res.json();
+        if(!data.values) throw new Error("No data returned. Check sheet tab name and API key.");
+        return parseRows(data.values);
+    } catch(err) {
+        console.error(err);
+        alert("Error loading meals from Google Sheets. Check API key, Sheet ID, or tab name.");
+        return [];
+    }
+}
+
+// Convert rows to meal objects
+function parseRows(rows) {
+    return rows.map(row => {
+        const mealName = row[0]?.trim() || "";
+        const ingredients = row.slice(1).map(i => i.trim()).filter(i => i !== "");
+        return { mealName, ingredients };
+    }).filter(m => m.mealName && m.ingredients.length > 0);
+}
+
+// Generate N random meals
+function generateRandomMeals(meals, count=3) {
+    if(meals.length < count){
+        alert(`Need at least ${count} meals.`);
+        return [];
+    }
+    const selected = [];
+    const used = new Set();
+    while(selected.length < count){
+        const idx = Math.floor(Math.random() * meals.length);
+        if(!used.has(idx)){
+            used.add(idx);
+            selected.push(meals[idx]);
+        }
+    }
+    return selected;
+}
+
+// Build deduplicated shopping list
+function buildShoppingList(mealPlan) {
+    const ingredientsSet = new Set();
+    mealPlan.forEach(m => m.ingredients.forEach(i => ingredientsSet.add(i)));
+    return Array.from(ingredientsSet).sort();
+}
+
+// Display meal plan and shopping list
+function displayResults(mealPlan, shoppingList){
+    const mealDiv = document.getElementById("meal-plan");
+    const shopDiv = document.getElementById("shopping-list");
+    mealDiv.innerHTML = mealPlan.map((m,i)=>`<p><strong>Day ${i+1}:</strong> ${m.mealName}</p>`).join("");
+    shopDiv.innerHTML = shoppingList.map(i=>`<li>${i}</li>`).join("");
+}
+
+// Populate checkboxes for manual selection
+function populateCheckboxes(meals){
+    const container = document.getElementById("meal-checkboxes");
+    container.innerHTML = "";
+    meals.forEach((meal,i)=>{
+        const label = document.createElement("label");
+        label.className = "meal-checkbox";
+        label.innerHTML = `<input type="checkbox" value="${i}"> ${meal.mealName}`;
+        container.appendChild(label);
+    });
+}
+
+// Get selected meals from checkboxes
+function getSelectedMeals(meals){
+    const checkboxes = document.querySelectorAll("#meal-checkboxes input[type=checkbox]:checked");
+    if(checkboxes.length === 0){
+        alert("Please select at least one meal.");
+        return [];
+    }
+    return Array.from(checkboxes).map(cb => meals[parseInt(cb.value)]);
+}
+
+// Initialize app
+async function initApp(){
+    const meals = await loadMeals();
+    if(meals.length === 0) return;
+    populateCheckboxes(meals);
+
+    document.getElementById("generate-random").addEventListener("click", ()=>{
+        const plan = generateRandomMeals(meals,3);
+        const list = buildShoppingList(plan);
+        displayResults(plan,list);
+    });
+
+    document.getElementById("generate-selected").addEventListener("click", ()=>{
+        const selected = getSelectedMeals(meals);
+        if(selected.length === 0) return;
+        const plan = selected.slice(0,3); // limit to 3 meals max
+        const list = buildShoppingList(plan);
+        displayResults(plan,list);
+    });
+}
+
+initApp();
+</script>
+
+</body>
+</html>
